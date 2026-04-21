@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Schedule – RouteOptim</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+  <style>
+    .sched-wrap { max-width:900px; margin:2rem auto; padding:0 1.5rem; }
+    .sched-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; flex-wrap:wrap; gap:1rem; }
+    .sched-header h2 { font-size:1.5rem; font-weight:700; }
+    .config-row { display:flex; gap:1rem; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.2rem; margin-bottom:1.5rem; }
+    .config-field { flex:1; min-width:140px; }
+    .vehicle-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; margin-bottom:1.2rem; overflow:hidden; box-shadow:var(--shadow); }
+    .vehicle-header { padding:.9rem 1.2rem; display:flex; align-items:center; gap:.7rem; font-weight:700; }
+    .v-dot { width:12px; height:12px; border-radius:50%; }
+    .v-meta { margin-left:auto; font-size:.82rem; font-weight:500; color:var(--muted); }
+    .stop-table { width:100%; border-collapse:collapse; }
+    .stop-table th { background:var(--surface2); font-size:.78rem; font-weight:600; color:var(--muted); padding:.6rem 1rem; text-align:left; border-bottom:1px solid var(--border); }
+    .stop-table td { padding:.65rem 1rem; font-size:.85rem; border-bottom:1px solid var(--border); }
+    .stop-table tr:last-child td { border:none; }
+    .depot-row td { font-weight:600; background:rgba(67,97,238,.04); }
+    .eta-badge { background:rgba(67,97,238,.1); color:var(--primary); padding:.2rem .6rem; border-radius:6px; font-weight:600; font-size:.82rem; }
+    .no-data { text-align:center; padding:4rem 2rem; color:var(--muted); }
+    .no-data h3 { margin-bottom:.5rem; }
+    .print-btn { background:var(--surface2); border:1px solid var(--border); padding:.5rem 1.2rem; border-radius:8px; cursor:pointer; font-size:.85rem; font-weight:600; }
+    @media print { nav, .config-row, .print-btn { display:none; } }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="/" class="logo"><div class="logo-icon">🗺️</div> RouteOptim</a>
+  <div style="display:flex;align-items:center;gap:1.2rem">
+    <div class="nav-links">
+      <a href="/dijkstra">Dijkstra</a>
+      <a href="/tsp">TSP</a>
+      <a href="/vrp">VRP</a>
+      <a href="/schedule" class="active">Schedule</a>
+    </div>
+    <button class="dark-btn" onclick="toggleDark()">🌙</button>
+  </div>
+</nav>
+
+<div class="sched-wrap">
+  <div class="sched-header">
+    <div>
+      <h2>📅 Delivery Schedule</h2>
+      <div style="color:var(--muted);font-size:.88rem;margin-top:.2rem">ETA-based vehicle dispatch plan</div>
+    </div>
+    <div style="display:flex;gap:.7rem">
+      <button class="print-btn" onclick="window.print()">🖨️ Print</button>
+      <a href="/vrp" style="text-decoration:none"><button class="print-btn">← Back to VRP</button></a>
+    </div>
+  </div>
+
+  <!-- Config -->
+  <div class="config-row">
+    <div class="config-field">
+      <label>Start Time</label>
+      <input type="time" id="startTime" value="08:00"/>
+    </div>
+    <div class="config-field">
+      <label>Avg Speed (km/h)</label>
+      <input type="number" id="speed" value="50" min="10" max="200"/>
+    </div>
+    <div class="config-field" style="display:flex;align-items:flex-end">
+      <button class="btn btn-primary" onclick="generateSchedule()">🔄 Regenerate</button>
+    </div>
+  </div>
+
+  <div id="alert" class="alert"></div>
+  <div id="scheduleOutput"></div>
+</div>
+
+<script>
+const COLORS = ['#4361ee','#06d6a0','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316'];
+
+let vrpData = null;
+
+window.onload = () => {
+  const raw = localStorage.getItem('vrp_result');
+  if (raw) {
+    try {
+      vrpData = JSON.parse(raw);
+      generateSchedule();
+    } catch(e) { showNoData(); }
+  } else {
+    showNoData();
+  }
+};
+
+async function generateSchedule() {
+  if (!vrpData) { showNoData(); return; }
+  const startTime = document.getElementById('startTime').value || '08:00';
+  const speed     = parseFloat(document.getElementById('speed').value) || 50;
+  try {
+    const res  = await fetch('/api/schedule', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({routes: vrpData.routes, speed_kmh: speed, start_time: startTime})
+    });
+    const data = await res.json();
+    if (data.error) { showAlert('Error: ' + data.error, 'error'); return; }
+    renderSchedule(data.schedule);
+  } catch(e) {
+    showAlert('Server error: ' + e.message, 'error');
+  }
+}
+
+function renderSchedule(schedule) {
+  const el = document.getElementById('scheduleOutput');
+  if (!schedule || schedule.length === 0) { el.innerHTML = '<div class="no-data"><h3>No schedule data</h3></div>'; return; }
+  el.innerHTML = schedule.map((v, idx) => {
+    const color = COLORS[idx % COLORS.length];
+    const rows = v.stops.map(s => `
+      <tr class="${s.is_depot ? 'depot-row' : ''}">
+        <td>${s.is_depot ? '🏠 ' : '📍 '}${s.stop}</td>
+        <td><span class="eta-badge">${s.eta}</span></td>
+        <td>${s.is_depot ? 'Depot' : 'Delivery Stop'}</td>
+      </tr>`).join('');
+    return `
+      <div class="vehicle-card">
+        <div class="vehicle-header" style="border-bottom:3px solid ${color}">
+          <div class="v-dot" style="background:${color}"></div>
+          🚛 Vehicle ${v.vehicle_id}
+          <div class="v-meta">${v.total_distance_km} km &nbsp;·&nbsp; ~${v.total_time_hrs} hrs &nbsp;·&nbsp; ${v.stops.length - 2} stops</div>
+        </div>
+        <table class="stop-table">
+          <thead><tr><th>Location</th><th>ETA</th><th>Type</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }).join('');
+}
+
+function showNoData() {
+  document.getElementById('scheduleOutput').innerHTML = `
+    <div class="no-data">
+      <h3>📭 No VRP Data Found</h3>
+      <p>Run a VRP optimization first, then click "View Schedule"</p>
+      <a href="/vrp"><button class="btn btn-primary" style="margin-top:1rem;width:auto;padding:.6rem 1.5rem">Go to VRP →</button></a>
+    </div>`;
+}
+
+function showAlert(msg, type) {
+  const el = document.getElementById('alert');
+  el.textContent = msg; el.className = 'alert show ' + type;
+}
+function toggleDark() {
+  const html = document.documentElement;
+  const dark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', dark ? 'light' : 'dark');
+  localStorage.setItem('theme', dark ? 'light' : 'dark');
+}
+const saved = localStorage.getItem('theme');
+if (saved) document.documentElement.setAttribute('data-theme', saved);
+</script>
+</body>
+</html>

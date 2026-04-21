@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dijkstra – RouteOptim</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    .search-input { flex:1; min-width: 200px; position:relative; }
+    input[type="search"] { width:100%; padding:.6rem .9rem; border:1.5px solid var(--border); border-radius:9px; font-size:.88rem; background:var(--surface); color:var(--text); outline:none; transition:border .2s; }
+    input[type="search"]:focus { border-color:var(--primary); }
+    .autocomplete-list { position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:1000; background:var(--surface); border:1px solid var(--border); border-radius:9px; max-height:200px; overflow-y:auto; display:none; box-shadow:var(--shadow); }
+    .autocomplete-list.show { display:block; }
+    .autocomplete-item { padding:.6rem .9rem; cursor:pointer; border-bottom:1px solid var(--border); font-size:.82rem; color:var(--text); transition:background .2s; }
+    .autocomplete-item:hover { background:var(--surface2); color:var(--primary); }
+    .autocomplete-item:last-child { border:none; }
+    .autocomplete-item strong { display: block; font-weight: 600; }
+    .autocomplete-item small { display:block; color:var(--muted); font-size:.75rem; margin-top:.2rem; }
+    .location-list { display:flex; flex-direction:column; gap:.4rem; margin-bottom:1rem; }
+    .location-item { display:flex; align-items:center; gap:.6rem; padding:.6rem .8rem; background:var(--surface2); border-radius:9px; border:1px solid var(--border); font-size:.82rem; }
+    .location-dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+    .location-name { flex:1; }
+    .location-coords { color:var(--muted); font-size:.75rem; }
+    .location-del { cursor:pointer; color:var(--muted); font-weight:700; }
+    .location-del:hover { color:#ef4444; }
+    .action-buttons { display:flex; gap:.6rem; }
+    .action-btn { flex:1; padding:.6rem; border-radius:9px; border:none; font-weight:600; font-size:.82rem; cursor:pointer; transition:all .2s; }
+    .action-btn.primary { background:var(--primary); color:#fff; }
+    .action-btn.primary:hover:not(:disabled) { background:var(--primary-dark); }
+    .action-btn.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .action-btn.secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border); }
+    .action-btn.secondary:hover { border-color:var(--primary); color:var(--primary); }
+    .route-info { background:var(--surface2); border-radius:9px; padding:.8rem; margin-top:1rem; display:none; border:1px solid var(--border); }
+    .route-info.show { display:block; }
+    .route-stat { display:flex; justify-content:space-between; padding:.3rem 0; font-size:.82rem; border-bottom: 1px solid var(--border); }
+    .route-stat:last-of-type { border: none; }
+    .route-stat span:last-child { font-weight:700; color:var(--primary); }
+    .directions-box { background:var(--surface); border-radius:9px; padding:.6rem; margin-top:.8rem; max-height:180px; overflow-y:auto; border:1px solid var(--border); }
+    .direction-item { padding:.4rem .6rem; border-bottom:1px solid var(--border); font-size:.78rem; color:var(--muted); display:flex; gap:.4rem; align-items: flex-start; }
+    .direction-item:last-child { border:none; }
+    .direction-num { flex-shrink:0; width:24px; height:24px; background:var(--primary); color:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:700; }
+    .hint-box { background:rgba(67,97,238,.07); border:1px solid rgba(67,97,238,.2); border-radius:9px; padding:.7rem .9rem; font-size:.78rem; color:var(--primary); line-height:1.6; margin-bottom:1rem; }
+    #map-mode-indicator { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:500; background:var(--primary); color:#fff; padding:.35rem .9rem; border-radius:99px; font-size:.78rem; font-weight:600; box-shadow:0 2px 10px rgba(67,97,238,.4); }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="/" class="logo"><div class="logo-icon">🗺️</div> RouteOptim</a>
+  <div style="display:flex;align-items:center;gap:1.2rem">
+    <div class="nav-links">
+      <a href="/dijkstra" class="active">Dijkstra</a>
+      <a href="/tsp">TSP</a><a href="/vrp">VRP</a><a href="/schedule">Schedule</a>
+    </div>
+    <button class="dark-btn" onclick="toggleDark()">🌙</button>
+  </div>
+</nav>
+
+<div class="page-layout">
+  <div class="panel">
+    <div class="panel-header">
+      <h2>📍 Shortest Path (Google Maps Style)</h2>
+      <p>Real turn-by-turn directions with OSRM routing</p>
+    </div>
+    <div class="panel-body">
+
+      <div class="hint-box">
+        🔍 <strong>Location search karo</strong> — suggestions se click karke select kar!
+      </div>
+
+      <div style="margin-bottom:1rem;">
+        <label>Start Location</label>
+        <div class="search-input">
+          <input type="search" id="startSearch" placeholder="e.g., Karol Bagh, Delhi..." autocomplete="off" spellcheck="false"/>
+          <div class="autocomplete-list" id="startAutocomplete"></div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:1rem;">
+        <label>End Location</label>
+        <div class="search-input">
+          <input type="search" id="endSearch" placeholder="e.g., Shamli, Meerut..." autocomplete="off" spellcheck="false"/>
+          <div class="autocomplete-list" id="endAutocomplete"></div>
+        </div>
+      </div>
+
+      <div class="location-list" id="locationList"></div>
+
+      <div class="action-buttons">
+        <button class="action-btn primary" id="findBtn" onclick="findShortestPath()" disabled>🔍 Find Route</button>
+        <button class="action-btn secondary" onclick="clearAll()">🧹 Clear</button>
+      </div>
+
+      <div id="alert" class="alert"></div>
+
+      <div class="route-info" id="routeInfo">
+        <h4 style="margin-bottom:.6rem;font-weight:700;color:var(--text);">🏁 Route Found</h4>
+        <div class="route-stat"><span>Total Distance</span><span id="totalDist">—</span></div>
+        <div class="route-stat"><span>Estimated Time</span><span id="totalTime">—</span></div>
+        <div class="route-stat"><span>Route Type</span><span id="routeSource">—</span></div>
+
+        <div class="directions-box" id="directionsBox" style="display:none;">
+          <strong style="color:var(--text);font-size:.82rem;display:block;margin-bottom:.4rem">📍 Turn-by-Turn Directions</strong>
+          <div id="directionsList"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div style="position:relative;flex:1;">
+    <div id="map" style="width:100%;height:100%;"></div>
+    <div class="loading-overlay" id="loading">
+      <div class="spinner"></div>
+      <span id="loadingText">Fetching route…</span>
+    </div>
+    <div id="map-mode-indicator">🔍 Search locations above</div>
+  </div>
+</div>
+
+<script>
+console.log('Dijkstra page loaded');
+
+let startLoc=null, endLoc=null, pathLayer=null, pathMarkers=[], directionMarkers=[];
+let startAutocompleteCache = [];
+let endAutocompleteCache = [];
+
+const map=L.map('map').setView([28.6,77.2],10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(map);
+
+// ──── GEOCODING ────
+async function geocode(query){
+  try{
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=8`;
+    const res=await fetch(url);
+    const data=await res.json();
+    return data.map(r=>({
+      name:r.display_name.split(',')[0],
+      fullName:r.display_name,
+      lat:parseFloat(r.lat),
+      lng:parseFloat(r.lon)
+    }));
+  }catch(e){
+    console.error('Geocoding error:',e);
+    showAlert('Geocoding error: '+e.message, 'error');
+    return[];
+  }
+}
+
+// ──── AUTOCOMPLETE ────
+let autocompleteTimer=null;
+
+document.getElementById('startSearch').addEventListener('input',async(e)=>{
+  clearTimeout(autocompleteTimer);
+  const val=e.target.value.trim();
+  if(val.length<2){
+    document.getElementById('startAutocomplete').classList.remove('show');
+    return;
+  }
+  autocompleteTimer=setTimeout(async()=>{
+    const results=await geocode(val);
+    startAutocompleteCache = results;
+    renderAutocomplete('startAutocomplete', results, 'start');
+  },400);
+});
+
+document.getElementById('endSearch').addEventListener('input',async(e)=>{
+  clearTimeout(autocompleteTimer);
+  const val=e.target.value.trim();
+  if(val.length<2){
+    document.getElementById('endAutocomplete').classList.remove('show');
+    return;
+  }
+  autocompleteTimer=setTimeout(async()=>{
+    const results=await geocode(val);
+    endAutocompleteCache = results;
+    renderAutocomplete('endAutocomplete', results, 'end');
+  },400);
+});
+
+function renderAutocomplete(listId, results, type){
+  const list=document.getElementById(listId);
+  if(!results.length){
+    list.innerHTML='<div class="autocomplete-item" style="cursor:not-allowed;color:var(--muted)">No results found</div>';
+    list.classList.add('show');
+    return;
+  }
+  list.innerHTML=results.map((r,i)=>`
+    <div class="autocomplete-item" onclick="selectLocationByIndex('${type}', ${i})">
+      <strong>📍 ${r.name}</strong>
+      <small>${r.fullName.length>r.name.length+2?r.fullName.slice(r.name.length+2):''}</small>
+    </div>
+  `).join('');
+  list.classList.add('show');
+}
+
+function selectLocationByIndex(type, index){
+  const cache = type === 'start' ? startAutocompleteCache : endAutocompleteCache;
+  const loc = cache[index];
+  
+  if(type==='start'){
+    startLoc=loc;
+    document.getElementById('startSearch').value=loc.name;
+    document.getElementById('startAutocomplete').classList.remove('show');
+  }else{
+    endLoc=loc;
+    document.getElementById('endSearch').value=loc.name;
+    document.getElementById('endAutocomplete').classList.remove('show');
+  }
+  updateLocationList();
+  updateFindButton();
+  autoFitMap();
+}
+
+function updateLocationList(){
+  const list=document.getElementById('locationList');
+  let html='';
+  if(startLoc)html+=`<div class="location-item"><div class="location-dot" style="background:#06d6a0;"></div><div style="flex:1"><div class="location-name">🟢 ${startLoc.name}</div><div class="location-coords">${startLoc.lat.toFixed(4)}, ${startLoc.lng.toFixed(4)}</div></div><div class="location-del" onclick="startLoc=null;updateLocationList();updateFindButton();clearPath();removeLayers()">✕</div></div>`;
+  if(endLoc)html+=`<div class="location-item"><div class="location-dot" style="background:#ef4444;"></div><div style="flex:1"><div class="location-name">🔴 ${endLoc.name}</div><div class="location-coords">${endLoc.lat.toFixed(4)}, ${endLoc.lng.toFixed(4)}</div></div><div class="location-del" onclick="endLoc=null;updateLocationList();updateFindButton();clearPath();removeLayers()">✕</div></div>`;
+  list.innerHTML=html;
+}
+
+function updateFindButton(){
+  document.getElementById('findBtn').disabled=!(startLoc&&endLoc);
+}
+
+function autoFitMap(){
+  if(startLoc&&endLoc)map.fitBounds([[startLoc.lat,startLoc.lng],[endLoc.lat,endLoc.lng]],{padding:[50,50]});
+}
+
+// ──── DECODE POLYLINE ────
+function decodePolyline(encoded){
+  const inv=1/1e6;
+  let decoded=[],prev=[0,0];
+  for(let i=0,ll=encoded.length;i<ll;){
+    let lat=0,shift=0,result=0;
+    do{const b=encoded.charCodeAt(i++)-63-32;result|=(b&31)<<shift;shift+=5;}while(shift<32);
+    lat+=result>0?(result>>1):(~(result>>1));
+    shift=0;result=0;
+    do{const b=encoded.charCodeAt(i++)-63-32;result|=(b&31)<<shift;shift+=5;}while(shift<32);
+    const lng=result>0?(result>>1):(~(result>>1));
+    decoded.push([prev[0]+=lat*inv,prev[1]+=lng*inv]);
+  }
+  return decoded;
+}
+
+// ──── OSRM ROUTE ────
+async function getRouteFromOSRM(startLat,startLng,endLat,endLng){
+  try{
+    const url=`https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&steps=true&geometries=polyline&continue_straight=default`;
+    const res=await fetch(url);
+    const data=await res.json();
+    if(data.code!=='Ok'){
+      showAlert('OSRM: '+data.message, 'error');
+      return null;
+    }
+    if(data.routes&&data.routes.length){
+      const route=data.routes[0];
+      const coords=decodePolyline(route.geometry);
+      const instructions=[];
+      const directionPoints=[];
+      let stepNum=1;
+      
+      if(route.legs){
+        route.legs.forEach((leg,legIdx)=>{
+          if(leg.steps){
+            leg.steps.forEach((step,stepIdx)=>{
+              // Get first coordinate of step as direction point
+              if(step.geometry){
+                const stepCoords=decodePolyline(step.geometry);
+                if(stepCoords.length>0){
+                  directionPoints.push({
+                    num:stepNum,
+                    lat:stepCoords[0][0],
+                    lng:stepCoords[0][1],
+                    name:step.name||'Continue'
+                  });
+                }
+              }
+              
+              if(step.maneuver){
+                const type=step.maneuver.type;
+                const mod=step.maneuver.modifier||'';
+                let icon='➡️';
+                if(type==='turn'){icon=mod.includes('left')?'↪️':mod.includes('right')?'↩️':'➡️';}
+                else if(type==='new name'){icon='🛣️';}
+                else if(type==='merge'){icon='🔀';}
+                else if(type==='exit'){icon='🚪';}
+                else if(type==='arrive'){icon='🏁';}
+                
+                instructions.push({
+                  num:stepNum,
+                  icon,
+                  name:step.name||'Continue on road',
+                  distance:(step.distance/1000).toFixed(1),
+                  duration:(step.duration/60).toFixed(0)
+                });
+                stepNum++;
+              }
+            });
+          }
+        });
+      }
+      
+      return{
+        distance:route.distance/1000,
+        duration:route.duration/60,
+        coords,
+        instructions,
+        directionPoints,
+        polyline:route.geometry
+      };
+    }
+  }catch(e){
+    console.error('OSRM error:',e);
+    showAlert('OSRM error: '+e.message,'error');
+  }
+  return null;
+}
+
+// ──── FIND ROUTE ────
+async function findShortestPath(){
+  if(!startLoc){showAlert('Start location select karo!','error');return;}
+  if(!endLoc){showAlert('End location select karo!','error');return;}
+  showLoading('OSRM se real route fetch kar rahe hain…');
+  clearPath();
+  try{
+    const result=await getRouteFromOSRM(startLoc.lat,startLoc.lng,endLoc.lat,endLoc.lng);
+    if(!result){return;}
+    drawRoute(result);
+  }catch(e){showAlert('Error: '+e.message,'error');}
+  finally{hideLoading();}
+}
+
+function drawRoute(result){
+  removeLayers();
+  
+  // Draw path
+  pathLayer=L.polyline(result.coords,{color:'#4361ee',weight:5,opacity:.9}).addTo(map);
+  
+  // Start marker
+  const startM=L.marker([startLoc.lat,startLoc.lng],{icon:L.divIcon({className:'',html:`<div style="background:#06d6a0;color:#fff;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;box-shadow:0 3px 12px rgba(0,0,0,.3);border:3px solid #fff">S</div>`,iconAnchor:[20,20]})}).addTo(map).bindPopup(`<b>Start</b><br>${startLoc.name}`);
+  pathMarkers.push(startM);
+  
+  // End marker
+  const endM=L.marker([endLoc.lat,endLoc.lng],{icon:L.divIcon({className:'',html:`<div style="background:#ef4444;color:#fff;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;box-shadow:0 3px 12px rgba(0,0,0,.3);border:3px solid #fff">E</div>`,iconAnchor:[20,20]})}).addTo(map).bindPopup(`<b>End</b><br>${endLoc.name}`);
+  pathMarkers.push(endM);
+  
+  // Draw direction markers on map
+  result.directionPoints.forEach((pt)=>{
+    const m=L.marker([pt.lat,pt.lng],{icon:L.divIcon({className:'',html:`<div style="background:#4361ee;color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.2);border:2px solid #fff">${pt.num}</div>`,iconAnchor:[14,14]})}).addTo(map).bindPopup(`<b>Step ${pt.num}</b><br>${pt.name}`);
+    directionMarkers.push(m);
+  });
+  
+  // Update stats
+  document.getElementById('totalDist').textContent=result.distance.toFixed(1)+' km';
+  document.getElementById('totalTime').textContent=Math.round(result.duration)+' min';
+  document.getElementById('routeSource').textContent='🛣️ OSRM Real Route';
+  
+  // Update directions list
+  if(result.instructions.length){
+    document.getElementById('directionsList').innerHTML=result.instructions.map((d)=>`<div class="direction-item"><div class="direction-num">${d.num}</div><span><strong>${d.name}</strong><br><small>${d.distance} km • ${d.duration} min</small></span></div>`).join('');
+    document.getElementById('directionsBox').style.display='block';
+  }
+  document.getElementById('routeInfo').classList.add('show');
+  map.fitBounds([[startLoc.lat,startLoc.lng],[endLoc.lat,endLoc.lng]],{padding:[50,50]});
+  showAlert('✅ Real OSRM route with directions on map!','success');
+}
+
+function removeLayers(){
+  if(pathLayer){map.removeLayer(pathLayer);pathLayer=null;}
+  pathMarkers.forEach(m=>map.removeLayer(m));
+  directionMarkers.forEach(m=>map.removeLayer(m));
+  pathMarkers=[];
+  directionMarkers=[];
+}
+
+function clearPath(){
+  removeLayers();
+  document.getElementById('routeInfo').classList.remove('show');
+}
+
+function clearAll(){
+  document.getElementById('startSearch').value='';
+  document.getElementById('endSearch').value='';
+  startLoc=null;
+  endLoc=null;
+  updateLocationList();
+  updateFindButton();
+  clearPath();
+  map.setView([28.6,77.2],10);
+  showAlert('Cleared!','info');
+}
+
+function showAlert(msg,type){
+  const el=document.getElementById('alert');
+  el.textContent=msg;
+  el.className='alert show '+type;
+  setTimeout(()=>el.classList.remove('show'),4000);
+}
+
+function showLoading(msg){
+  document.getElementById('loadingText').textContent=msg;
+  document.getElementById('loading').classList.add('show');
+}
+
+function hideLoading(){
+  document.getElementById('loading').classList.remove('show');
+}
+
+function toggleDark(){
+  const html=document.documentElement;
+  const dark=html.getAttribute('data-theme')==='dark';
+  html.setAttribute('data-theme',dark?'light':'dark');
+  localStorage.setItem('theme',dark?'light':'dark');
+}
+
+const saved=localStorage.getItem('theme');
+if(saved)document.documentElement.setAttribute('data-theme',saved);
+
+document.addEventListener('click',(e)=>{
+  if(e.target.id!=='startSearch')document.getElementById('startAutocomplete').classList.remove('show');
+  if(e.target.id!=='endSearch')document.getElementById('endAutocomplete').classList.remove('show');
+});
+</script>
+</body>
+</html>

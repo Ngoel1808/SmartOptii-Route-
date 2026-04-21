@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Route Optimizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #f0f4ff;
+      --surface: #ffffff;
+      --surface2: #f8faff;
+      --primary: #4361ee;
+      --primary-dark: #3451d1;
+      --accent: #06d6a0;
+      --text: #1a1a2e;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 4px 24px rgba(67,97,238,0.10);
+      --card-hover: 0 8px 32px rgba(67,97,238,0.18);
+    }
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #1c2433;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+      --shadow: 0 4px 24px rgba(0,0,0,0.4);
+      --card-hover: 0 8px 32px rgba(67,97,238,0.3);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; transition:background .3s,color .3s; }
+
+    /* NAV */
+    nav {
+      background:var(--surface);
+      border-bottom:1px solid var(--border);
+      padding:0 2rem;
+      display:flex; align-items:center; justify-content:space-between;
+      height:64px; position:sticky; top:0; z-index:100;
+      box-shadow:var(--shadow);
+    }
+    .logo { display:flex; align-items:center; gap:.6rem; font-weight:800; font-size:1.2rem; color:var(--primary); text-decoration:none; }
+    .logo-icon { width:36px; height:36px; background:var(--primary); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+    .nav-right { display:flex; align-items:center; gap:1.5rem; }
+    .nav-links { display:flex; gap:1.5rem; }
+    .nav-links a { color:var(--muted); text-decoration:none; font-weight:500; font-size:.9rem; transition:color .2s; }
+    .nav-links a:hover { color:var(--primary); }
+    .dark-btn {
+      background:var(--surface2); border:1px solid var(--border);
+      color:var(--text); padding:.4rem .9rem; border-radius:8px;
+      cursor:pointer; font-size:.85rem; font-weight:500; transition:all .2s;
+    }
+    .dark-btn:hover { background:var(--primary); color:#fff; border-color:var(--primary); }
+
+    /* HERO */
+    .hero {
+      text-align:center; padding:5rem 2rem 3rem;
+      background: linear-gradient(135deg, var(--surface) 0%, var(--bg) 100%);
+    }
+    .hero-badge {
+      display:inline-flex; align-items:center; gap:.4rem;
+      background:rgba(67,97,238,.1); color:var(--primary);
+      padding:.3rem .9rem; border-radius:99px; font-size:.8rem; font-weight:600;
+      margin-bottom:1.5rem; border:1px solid rgba(67,97,238,.2);
+    }
+    .hero h1 { font-size:clamp(2rem,5vw,3.2rem); font-weight:800; line-height:1.15; margin-bottom:1rem; }
+    .hero h1 span { color:var(--primary); }
+    .hero p { font-size:1.1rem; color:var(--muted); max-width:540px; margin:0 auto 2rem; line-height:1.7; }
+    .hero-btns { display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; }
+    .btn-primary {
+      background:var(--primary); color:#fff; padding:.75rem 1.8rem;
+      border-radius:10px; text-decoration:none; font-weight:600;
+      transition:background .2s, transform .2s, box-shadow .2s;
+      box-shadow:0 4px 14px rgba(67,97,238,.35);
+    }
+    .btn-primary:hover { background:var(--primary-dark); transform:translateY(-2px); box-shadow:0 6px 20px rgba(67,97,238,.45); }
+    .btn-outline {
+      border:2px solid var(--border); color:var(--text); padding:.75rem 1.8rem;
+      border-radius:10px; text-decoration:none; font-weight:600;
+      transition:all .2s;
+    }
+    .btn-outline:hover { border-color:var(--primary); color:var(--primary); }
+
+    /* STATS STRIP */
+    .stats-strip {
+      display:flex; justify-content:center; gap:3rem; flex-wrap:wrap;
+      padding:2rem; background:var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);
+    }
+    .stat { text-align:center; }
+    .stat-num { font-size:1.8rem; font-weight:800; color:var(--primary); }
+    .stat-label { font-size:.8rem; color:var(--muted); font-weight:500; margin-top:.2rem; }
+
+    /* CARDS */
+    .cards-section { padding:4rem 2rem; max-width:1100px; margin:0 auto; }
+    .section-title { font-size:1.6rem; font-weight:700; text-align:center; margin-bottom:.6rem; }
+    .section-sub { color:var(--muted); text-align:center; margin-bottom:2.5rem; font-size:.95rem; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1.5rem; }
+
+    .card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:16px; padding:1.8rem; text-decoration:none; color:var(--text);
+      transition:all .25s; cursor:pointer; display:flex; flex-direction:column; gap:1rem;
+      box-shadow:var(--shadow);
+    }
+    .card:hover { transform:translateY(-4px); box-shadow:var(--card-hover); border-color:var(--primary); }
+    .card-icon {
+      width:52px; height:52px; border-radius:14px;
+      display:flex; align-items:center; justify-content:center; font-size:1.5rem;
+    }
+    .card-icon.blue   { background:rgba(67,97,238,.12); }
+    .card-icon.green  { background:rgba(6,214,160,.12); }
+    .card-icon.purple { background:rgba(124,58,237,.12); }
+    .card-icon.orange { background:rgba(249,115,22,.12); }
+    .card h3 { font-size:1.1rem; font-weight:700; }
+    .card p  { font-size:.88rem; color:var(--muted); line-height:1.6; flex:1; }
+    .card-arrow { align-self:flex-end; color:var(--primary); font-size:1.1rem; transition:transform .2s; }
+    .card:hover .card-arrow { transform:translateX(4px); }
+
+    /* HOW IT WORKS */
+    .how-section { background:var(--surface2); padding:4rem 2rem; }
+    .how-inner { max-width:800px; margin:0 auto; }
+    .steps { display:flex; flex-direction:column; gap:1.5rem; margin-top:2rem; }
+    .step { display:flex; gap:1.2rem; align-items:flex-start; }
+    .step-num {
+      min-width:40px; height:40px; border-radius:50%;
+      background:var(--primary); color:#fff;
+      display:flex; align-items:center; justify-content:center;
+      font-weight:700; font-size:.9rem; flex-shrink:0;
+    }
+    .step h4 { font-weight:600; margin-bottom:.3rem; }
+    .step p  { font-size:.88rem; color:var(--muted); line-height:1.6; }
+
+    /* FOOTER */
+    footer {
+      text-align:center; padding:2rem;
+      color:var(--muted); font-size:.85rem;
+      border-top:1px solid var(--border);
+      background:var(--surface);
+    }
+
+    @media(max-width:600px) {
+      .nav-links { display:none; }
+      .stats-strip { gap:1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="/" class="logo">
+    <div class="logo-icon">🗺️</div>
+    RouteOptim
+  </a>
+  <div class="nav-right">
+    <div class="nav-links">
+      <a href="/dijkstra">Dijkstra</a>
+      <a href="/tsp">TSP</a>
+      <a href="/vrp">VRP</a>
+      <a href="/schedule">Schedule</a>
+    </div>
+    <button class="dark-btn" onclick="toggleDark()">🌙 Dark</button>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="hero-badge">🚀 Smart Routing System</div>
+  <h1>Optimize Every <span>Route,</span><br/>Save Every Kilometer</h1>
+  <p>Powered by Dijkstra, TSP & VRP algorithms — find shortest paths, plan multi-city tours, and dispatch fleets intelligently.</p>
+  <div class="hero-btns">
+    <a href="/tsp" class="btn-primary">🔥 Try TSP Optimizer</a>
+    <a href="/vrp" class="btn-outline">🚛 Fleet Routing (VRP)</a>
+  </div>
+</section>
+
+<div class="stats-strip">
+  <div class="stat"><div class="stat-num">3</div><div class="stat-label">Algorithms</div></div>
+  <div class="stat"><div class="stat-num">∞</div><div class="stat-label">Cities Supported</div></div>
+  <div class="stat"><div class="stat-num">2-Opt</div><div class="stat-label">TSP Optimization</div></div>
+  <div class="stat"><div class="stat-num">OR-Tools</div><div class="stat-label">VRP Engine</div></div>
+</div>
+
+<section class="cards-section">
+  <div class="section-title">Choose Your Tool</div>
+  <div class="section-sub">Four powerful modules — each solving a different routing problem</div>
+  <div class="cards">
+
+    <a href="/dijkstra" class="card">
+      <div class="card-icon blue">📍</div>
+      <h3>Dijkstra Shortest Path</h3>
+      <p>Find the single shortest path between two nodes on a weighted graph. Classic algorithm, instant results.</p>
+      <div class="card-arrow">→</div>
+    </a>
+
+    <a href="/tsp" class="card">
+      <div class="card-icon green">🔁</div>
+      <h3>TSP Route Optimizer</h3>
+      <p>Upload city CSV, select stops, and get the optimal tour route using Greedy + 2-Opt optimization.</p>
+      <div class="card-arrow">→</div>
+    </a>
+
+    <a href="/vrp" class="card">
+      <div class="card-icon purple">🚛</div>
+      <h3>Vehicle Routing (VRP)</h3>
+      <p>Dispatch multiple vehicles to cover all stops optimally using Google OR-Tools constraint solver.</p>
+      <div class="card-arrow">→</div>
+    </a>
+
+    <a href="/schedule" class="card">
+      <div class="card-icon orange">📅</div>
+      <h3>Delivery Schedule</h3>
+      <p>Generate a full ETA-based delivery schedule from your VRP solution with configurable speed & start time.</p>
+      <div class="card-arrow">→</div>
+    </a>
+
+  </div>
+</section>
+
+<section class="how-section">
+  <div class="how-inner">
+    <div class="section-title">How It Works</div>
+    <div class="section-sub">Three steps from data to optimized route</div>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div>
+          <h4>Upload or Select Locations</h4>
+          <p>For TSP & VRP, upload a CSV with city name, latitude, longitude. For Dijkstra, just select start & end nodes from the built-in graph.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div>
+          <h4>Run Optimization</h4>
+          <p>Our backend applies the right algorithm — Dijkstra for single paths, Greedy + 2-Opt for TSP, and OR-Tools for multi-vehicle VRP.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div>
+          <h4>View on Interactive Map</h4>
+          <p>Results are displayed on a live Leaflet.js map with animated routes, distance stats, and an ETA schedule.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Built with Flask + Leaflet.js + OR-Tools &nbsp;|&nbsp; Smart Route Optimization System
+</footer>
+
+<script>
+  function toggleDark() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    document.querySelector('.dark-btn').textContent = isDark ? '🌙 Dark' : '☀️ Light';
+    localStorage.setItem('theme', isDark ? 'light' : 'dark');
+  }
+  // Restore theme
+  const saved = localStorage.getItem('theme');
+  if (saved) {
+    document.documentElement.setAttribute('data-theme', saved);
+    if (saved === 'dark') document.querySelector('.dark-btn').textContent = '☀️ Light';
+  }
+</script>
+</body>
+</html>
